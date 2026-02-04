@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Paraboloide Hiperbólico Paramétrico</title>
+<style>
+  html, body { 
+    margin: 0; 
+    height: 100%; 
+    background: #d9d9d9; 
+    overflow: hidden; 
+    font-family: Arial, sans-serif;
+  }
+  canvas { display: block; }
+  
+  #info {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    color: white;
+    background: rgba(0,0,0,0.8);
+    padding: 15px;
+    border-radius: 10px;
+    font-size: 14px;
+    max-width: 250px;
+  }
+  
+  #controls {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: rgba(0,0,0,0.8);
+    padding: 20px;
+    border-radius: 10px;
+    color: white;
+    min-width: 200px;
+  }
+  
+  .control-group {
+    margin-bottom: 15px;
+  }
+  
+  .control-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 12px;
+    color: #aaa;
+  }
+  
+  .control-group input[type="range"] {
+    width: 100%;
+  }
+  
+  .control-group .value {
+    float: right;
+    color: #4a90e2;
+    font-weight: bold;
+  }
+  
+  button {
+    width: 100%;
+    background: #2d5f7a;
+    color: white;
+    border: none;
+    padding: 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  
+  button:hover {
+    background: #3d7f9a;
+  }
+  
+  button.active {
+    background: #4a90e2;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="info">
+  <h3 style="margin:0 0 10px 0">Paraboloide Hiperbólico</h3>
+  <p style="margin:5px 0; font-size:12px">Clay Render - Estudio</p>
+  <p style="margin:5px 0; font-size:12px">Superficie de doble curvatura</p>
+</div>
+
+<div id="controls">
+  <h4 style="margin:0 0 15px 0">Parámetros</h4>
+  
+  <div class="control-group">
+    <label>Pétalos: <span class="value" id="numPetalsValue">8</span></label>
+    <input type="range" id="numPetals" min="3" max="12" value="8" step="1">
+  </div>
+  
+  <div class="control-group">
+    <label>Radio Base: <span class="value" id="radiusBaseValue">4.0</span></label>
+    <input type="range" id="radiusBase" min="2" max="8" value="4" step="0.5">
+  </div>
+  
+  <div class="control-group">
+    <label>Radio Punta: <span class="value" id="radiusTipValue">6.0</span></label>
+    <input type="range" id="radiusTip" min="4" max="12" value="6" step="0.5">
+  </div>
+  
+  <div class="control-group">
+    <label>Altura Centro: <span class="value" id="heightCenterValue">3.0</span></label>
+    <input type="range" id="heightCenter" min="1" max="6" value="3" step="0.5">
+  </div>
+  
+  <div class="control-group">
+    <label>Altura Punta: <span class="value" id="heightTipValue">4.0</span></label>
+    <input type="range" id="heightTip" min="2" max="8" value="4" step="0.5">
+  </div>
+  
+  <div class="control-group">
+    <label>Ángulo Corte: <span class="value" id="cutAngleValue">5°</span></label>
+    <input type="range" id="cutAngle" min="0" max="15" value="5" step="1">
+  </div>
+  
+  <button id="regenerate">Regenerar Estructura</button>
+  
+  <hr style="border: none; border-top: 1px solid #555; margin: 15px 0;">
+  
+  <button id="toggleSurface" class="active">Superficie</button>
+  <button id="toggleLines" class="active">Líneas Rectas</button>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ParametricGeometry } from "three/addons/geometries/ParametricGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+
+/* =============================================
+   PARÁMETROS CONFIGURABLES
+============================================= */
+let params = {
+  numPetals: 8,
+  radiusBase: 4,
+  radiusTip: 6,
+  heightCenter: 3,
+  heightTip: 4,
+  cutAngle: 5,
+  showSurface: true,
+  showLines: true
+};
+
+/* =============================================
+   ESCENA Y CONFIGURACIÓN BÁSICA
+============================================= */
+const scene = new THREE.Scene();
+// Fondo degradado para clay render
+scene.background = new THREE.Color(0xe8e8e8);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(12, 10, 16);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.physicallyCorrectLights = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+
+// =============================================
+// ILUMINACIÓN "STUDIO CLAY" (MEJORADA)
+// - Luz suave tipo softbox (RectAreaLight)
+// - Rim light para contorno
+// - EnvMap (RoomEnvironment) para reflejos difusos reales
+// - Sombra de contacto más limpia en el piso
+// =============================================
+RectAreaLightUniformsLib.init();
+
+// Fondo ligeramente cálido (evita gris plano)
+scene.background = new THREE.Color(0xededed);
+
+// Environment (muy importante para un clay render con volumen)
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+scene.environment = envRT.texture;
+
+// --- Piso: ShadowMaterial para una "mancha" suave de sombra (clay render típico)
+const planeGeometry = new THREE.PlaneGeometry(120, 120);
+const planeMaterial = new THREE.ShadowMaterial({ opacity: 0.22 });
+const plane = new THREE.Mesh(planeGeometry, planeMaterial);
+plane.rotation.x = -Math.PI / 2;
+plane.position.y = 0;
+plane.receiveShadow = true;
+scene.add(plane);
+
+// --- Softboxes (RectAreaLights)
+// Nota: RectAreaLight NO proyecta sombras. Por eso añadimos un directional muy suave solo para sombras.
+const keyLight = new THREE.RectAreaLight(0xffffff, 38, 18, 12);
+keyLight.position.set(10, 16, 10);
+keyLight.lookAt(0, params.heightCenter, 0);
+scene.add(keyLight);
+
+const fillLight = new THREE.RectAreaLight(0xffffff, 10, 22, 14);
+fillLight.position.set(-14, 10, 6);
+fillLight.lookAt(0, params.heightCenter, 0);
+scene.add(fillLight);
+
+const rimLight = new THREE.RectAreaLight(0xffffff, 9, 18, 12);
+rimLight.position.set(-6, 12, -16);
+rimLight.lookAt(0, params.heightCenter + 1.0, 0);
+scene.add(rimLight);
+
+// --- Luz de sombras (muy suave)
+const shadowLight = new THREE.DirectionalLight(0xffffff, 0.9);
+shadowLight.position.set(22, 28, 18);
+shadowLight.castShadow = true;
+// Mapa de sombras grande pero controlado (borde suave)
+shadowLight.shadow.mapSize.width = 4096;
+shadowLight.shadow.mapSize.height = 4096;
+shadowLight.shadow.camera.left = -28;
+shadowLight.shadow.camera.right = 28;
+shadowLight.shadow.camera.top = 28;
+shadowLight.shadow.camera.bottom = -28;
+shadowLight.shadow.camera.near = 1;
+shadowLight.shadow.camera.far = 90;
+shadowLight.shadow.bias = -0.00002;
+shadowLight.shadow.normalBias = 0.03;
+shadowLight.shadow.radius = 4;
+scene.add(shadowLight);
+
+// --- Un toque de luz ambiente MUY leve (ya tenemos envMap)
+scene.add(new THREE.AmbientLight(0xffffff, 0.08));
+
+
+
+/* =============================================
+   GRUPOS GLOBALES
+============================================= */
+let flowerGroup = new THREE.Group();
+scene.add(flowerGroup);
+
+/* =============================================
+   FUNCIÓN: CALCULAR PUNTOS DE CONTROL
+============================================= */
+function calculateControlPoints(params) {
+  const E = new THREE.Vector3(0, params.heightCenter, 0);
+  
+  // Ángulo de apertura de cada pétalo
+  const petalAngle = 360 / params.numPetals;
+  const halfAngle = (petalAngle / 2) * (Math.PI / 180);
+  
+  // F y G en los bordes del pétalo (centrado en eje X)
+  const F = new THREE.Vector3(
+    params.radiusBase * Math.cos(-halfAngle),
+    0,
+    params.radiusBase * Math.sin(-halfAngle)
+  );
+  
+  const G = new THREE.Vector3(
+    params.radiusBase * Math.cos(halfAngle),
+    0,
+    params.radiusBase * Math.sin(halfAngle)
+  );
+  
+  // C en la punta del pétalo
+  const C = new THREE.Vector3(params.radiusTip, params.heightTip, 0);
+  
+  return { E, F, G, C };
+}
+
+/* =============================================
+   FUNCIÓN: VERIFICAR SI PUNTO ESTÁ EN REGIÓN VÁLIDA
+============================================= */
+function isPointBelowPlane(point, E, F, G, C, cutAngle) {
+  const axisVector = new THREE.Vector3().subVectors(G, F).normalize();
+  const pivotPoint = new THREE.Vector3().addVectors(F, G).multiplyScalar(0.5);
+  const vectorToC = new THREE.Vector3().subVectors(C, pivotPoint);
+  
+  const rotationMatrix = new THREE.Matrix4();
+  const angleRad = (cutAngle * Math.PI) / 180;
+  rotationMatrix.makeRotationAxis(axisVector, angleRad);
+  const C_rotated = vectorToC.clone().applyMatrix4(rotationMatrix).add(pivotPoint);
+  
+  const v1 = new THREE.Vector3().subVectors(G, F);
+  const v2 = new THREE.Vector3().subVectors(C_rotated, F);
+  const normal = new THREE.Vector3().crossVectors(v1, v2).normalize();
+  
+  const pointVector = new THREE.Vector3().subVectors(point, F);
+  const distance = normal.dot(pointVector);
+  
+  const eVector = new THREE.Vector3().subVectors(E, F);
+  const eDistance = normal.dot(eVector);
+  
+  return (distance * eDistance) >= 0;
+}
+
+/* =============================================
+   FUNCIÓN: CREAR GEOMETRÍA DEL PÉTALO
+============================================= */
+function createPetalGeometry(E, F, G, C, cutAngle) {
+  // Función paramétrica de la superficie
+  function surfaceFunc(u, v, target) {
+    const x = E.x * (1-u) * (1-v) + 
+              F.x * u * (1-v) + 
+              C.x * u * v + 
+              G.x * (1-u) * v;
+              
+    const y = E.y * (1-u) * (1-v) + 
+              F.y * u * (1-v) + 
+              C.y * u * v + 
+              G.y * (1-u) * v;
+              
+    const z = E.z * (1-u) * (1-v) + 
+              F.z * u * (1-v) + 
+              C.z * u * v + 
+              G.z * (1-u) * v;
+    
+    const point = new THREE.Vector3(x, y, z);
+    
+    if (isPointBelowPlane(point, E, F, G, C, cutAngle)) {
+      target.set(x, y, z);
+    } else {
+      target.set(0, -1000, 0);
+    }
+  }
+  
+  const geometry = new ParametricGeometry(surfaceFunc, 150, 150);
+  
+  // Filtrar caras para eliminar planos verticales
+  const originalIndex = geometry.index.array;
+  const positions = geometry.attributes.position.array;
+  const filteredIndices = [];
+  
+  for (let i = 0; i < originalIndex.length; i += 3) {
+    const idx1 = originalIndex[i];
+    const idx2 = originalIndex[i + 1];
+    const idx3 = originalIndex[i + 2];
+    
+    const y1 = positions[idx1 * 3 + 1];
+    const y2 = positions[idx2 * 3 + 1];
+    const y3 = positions[idx3 * 3 + 1];
+    
+    if (y1 > -500 && y2 > -500 && y3 > -500) {
+      const maxY = Math.max(y1, y2, y3);
+      const minY = Math.min(y1, y2, y3);
+      const yDiff = maxY - minY;
+      
+      if (yDiff < 50) {
+        filteredIndices.push(idx1, idx2, idx3);
+      }
+    }
+  }
+  
+  geometry.setIndex(filteredIndices);
+  geometry.computeVertexNormals();
+  
+  return geometry;
+}
+
+/* =============================================
+   FUNCIÓN: CREAR LÍNEAS RECTAS GENERATRICES
+============================================= */
+function createPetalLines(E, F, G, C, cutAngle) {
+  const linesGroup = new THREE.Group();
+  const lineMaterial1 = new THREE.LineBasicMaterial({ 
+    color: 0x999999, 
+    linewidth: 1, 
+    opacity: 0.15, 
+    transparent: true 
+  });
+  const lineMaterial2 = new THREE.LineBasicMaterial({ 
+    color: 0x999999, 
+    linewidth: 1, 
+    opacity: 0.15, 
+    transparent: true 
+  });
+  
+  const numLines = 40;
+  
+  // Líneas más sutiles para clay render
+  // Primera familia de líneas
+  for (let i = 0; i <= numLines; i++) {
+    const v = i / numLines;
+    const points = [];
+    
+    for (let j = 0; j <= 20; j++) {
+      const u = j / 20;
+      
+      const x = E.x * (1-u) * (1-v) + 
+                F.x * u * (1-v) + 
+                C.x * u * v + 
+                G.x * (1-u) * v;
+                
+      const y = E.y * (1-u) * (1-v) + 
+                F.y * u * (1-v) + 
+                C.y * u * v + 
+                G.y * (1-u) * v;
+                
+      const z = E.z * (1-u) * (1-v) + 
+                F.z * u * (1-v) + 
+                C.z * u * v + 
+                G.z * (1-u) * v;
+      
+      const point = new THREE.Vector3(x, y, z);
+      
+      if (isPointBelowPlane(point, E, F, G, C, cutAngle)) {
+        points.push(point);
+      }
+    }
+    
+    if (points.length >= 2) {
+      const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+      const line = new THREE.Line(lineGeometry, lineMaterial1);
+      linesGroup.add(line);
+    }
+  }
+  
+  // Segunda familia de líneas
+  for (let i = 0; i <= numLines; i++) {
+    const u = i / numLines;
+    const points = [];
+    
+    for (let j = 0; j <= 20; j++) {
+      const v = j / 20;
+      
+      const x = E.x * (1-u) * (1-v) + 
+                F.x * u * (1-v) + 
+                C.x * u * v + 
+                G.x * (1-u) * v;
+                
+      const y = E.y * (1-u) * (1-v) + 
+                F.y * u * (1-v) + 
+                C.y * u * v + 
+                G.y * (1-u) * v;
+                
+      const z = E.z * (1-u) * (1-v) + 
+                F.z * u * (1-v) + 
+                C.z * u * v + 
+                G.z * (1-u) * v;
+      
+      const point = new THREE.Vector3(x, y, z);
+      
+      if (isPointBelowPlane(point, E, F, G, C, cutAngle)) {
+        points.push(point);
+      }
+    }
+    
+    if (points.length >= 2) {
+      const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+      const line = new THREE.Line(lineGeometry, lineMaterial2);
+      linesGroup.add(line);
+    }
+  }
+  
+  return linesGroup;
+}
+
+/* =============================================
+   FUNCIÓN: CREAR VÉRTICES CON ETIQUETAS
+============================================= */
+function createVertices(E, F, G, C) {
+  const group = new THREE.Group();
+  const sphereMat = new THREE.MeshStandardMaterial({ color: 0xe74c3c });
+  const sphereGeometry = new THREE.SphereGeometry(0.2, 16, 16);
+  
+  const vertices = [
+    { pos: E, label: 'E' },
+    { pos: F, label: 'F' },
+    { pos: G, label: 'G' },
+    { pos: C, label: 'C' }
+  ];
+  
+  vertices.forEach(vertex => {
+    const sphere = new THREE.Mesh(sphereGeometry, sphereMat);
+    sphere.position.copy(vertex.pos);
+    group.add(sphere);
+    
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    canvas.width = 128;
+    canvas.height = 128;
+    
+    context.fillStyle = 'white';
+    context.font = 'Bold 80px Arial';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(vertex.label, 64, 64);
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+    const sprite = new THREE.Sprite(spriteMaterial);
+    sprite.position.copy(vertex.pos);
+    sprite.position.y += 0.5;
+    sprite.scale.set(1, 1, 1);
+    
+    group.add(sprite);
+  });
+  
+  group.visible = params.showVertices;
+  return group;
+}
+
+/* =============================================
+   FUNCIÓN PRINCIPAL: GENERAR ESTRUCTURA COMPLETA
+============================================= */
+function generateFlower() {
+  // Limpiar estructuras anteriores
+  while(flowerGroup.children.length > 0) {
+    flowerGroup.remove(flowerGroup.children[0]);
+  }
+  
+  // Calcular puntos de control
+  const { E, F, G, C } = calculateControlPoints(params);
+  
+  // Material CLAY RENDER - mate y uniforme
+  const material = new THREE.MeshPhysicalMaterial({
+    color: 0xdddddd,
+    side: THREE.DoubleSide,
+    roughness: 0.95,
+    metalness: 0.0,
+    clearcoat: 0.0,
+    sheen: 0.0
+  });
+  
+  // Crear pétalos
+  const angleStep = 360 / params.numPetals;
+  
+  for (let i = 0; i < params.numPetals; i++) {
+    const angle = i * angleStep * (Math.PI / 180);
+    
+    // Crear geometría del pétalo
+    const petalGeometry = createPetalGeometry(E, F, G, C, params.cutAngle);
+    const petalSurface = new THREE.Mesh(petalGeometry, material);
+    petalSurface.castShadow = true;
+    petalSurface.receiveShadow = true;
+    
+    // Crear líneas del pétalo
+    const petalLines = createPetalLines(E, F, G, C, params.cutAngle);
+    
+    // Grupo del pétalo
+    const petalGroup = new THREE.Group();
+    petalGroup.add(petalSurface);
+    petalGroup.add(petalLines);
+    
+    // Aplicar rotación
+    const translateToOrigin = new THREE.Matrix4().makeTranslation(-E.x, -E.y, -E.z);
+    const rotate = new THREE.Matrix4().makeRotationY(angle);
+    const translateBack = new THREE.Matrix4().makeTranslation(E.x, E.y, E.z);
+    
+    petalGroup.applyMatrix4(translateToOrigin);
+    petalGroup.applyMatrix4(rotate);
+    petalGroup.applyMatrix4(translateBack);
+    
+    flowerGroup.add(petalGroup);
+  }
+  
+  // Aplicar visibilidad
+  updateVisibility();
+  
+  // Ajustar cámara
+  controls.target.set(0, params.heightCenter, 0);
+  controls.update();
+}
+
+/* =============================================
+   FUNCIÓN: ACTUALIZAR VISIBILIDAD
+============================================= */
+function updateVisibility() {
+  flowerGroup.children.forEach(petalGroup => {
+    petalGroup.children.forEach(child => {
+      if (child.type === 'Mesh') {
+        child.visible = params.showSurface;
+      } else if (child.type === 'Group') {
+        child.visible = params.showLines;
+      }
+    });
+  });
+}
+
+/* =============================================
+   CONTROLES DE UI
+============================================= */
+// Actualizar valores mostrados
+document.getElementById('numPetals').addEventListener('input', (e) => {
+  document.getElementById('numPetalsValue').textContent = e.target.value;
+});
+
+document.getElementById('radiusBase').addEventListener('input', (e) => {
+  document.getElementById('radiusBaseValue').textContent = parseFloat(e.target.value).toFixed(1);
+});
+
+document.getElementById('radiusTip').addEventListener('input', (e) => {
+  document.getElementById('radiusTipValue').textContent = parseFloat(e.target.value).toFixed(1);
+});
+
+document.getElementById('heightCenter').addEventListener('input', (e) => {
+  document.getElementById('heightCenterValue').textContent = parseFloat(e.target.value).toFixed(1);
+});
+
+document.getElementById('heightTip').addEventListener('input', (e) => {
+  document.getElementById('heightTipValue').textContent = parseFloat(e.target.value).toFixed(1);
+});
+
+document.getElementById('cutAngle').addEventListener('input', (e) => {
+  document.getElementById('cutAngleValue').textContent = e.target.value + '°';
+});
+
+// Botón regenerar
+document.getElementById('regenerate').addEventListener('click', () => {
+  params.numPetals = parseInt(document.getElementById('numPetals').value);
+  params.radiusBase = parseFloat(document.getElementById('radiusBase').value);
+  params.radiusTip = parseFloat(document.getElementById('radiusTip').value);
+  params.heightCenter = parseFloat(document.getElementById('heightCenter').value);
+  params.heightTip = parseFloat(document.getElementById('heightTip').value);
+  params.cutAngle = parseFloat(document.getElementById('cutAngle').value);
+  
+  generateFlower();
+});
+
+// Botones de visibilidad
+document.getElementById('toggleSurface').addEventListener('click', (e) => {
+  params.showSurface = !params.showSurface;
+  e.target.classList.toggle('active');
+  updateVisibility();
+});
+
+document.getElementById('toggleLines').addEventListener('click', (e) => {
+  params.showLines = !params.showLines;
+  e.target.classList.toggle('active');
+  updateVisibility();
+});
+
+// Responsive
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* =============================================
+   LOOP DE ANIMACIÓN
+============================================= */
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// Generar estructura inicial y comenzar animación
+generateFlower();
+animate();
+
+</script>
+</body>
+</html>
